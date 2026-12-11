@@ -7,15 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
+### Added
+- Stripe Checkout Sessions (`POST /api/stripe/create-checkout-session`), signed webhook reconciliation (`POST /api/stripe/webhook`), and server-side session verification (`GET /api/stripe/session-status`).
+- Groq-powered AI Shopping Assistant (`POST /api/assistant`, `src/lib/assistant.js`, `src/lib/assistant-search.js`, `src/components/assistant/ShoppingAssistant.jsx`) with deterministic function calling (`searchProducts`, `filterProducts`, `getProductDetails`, `compareProducts`, `recommendProducts`), interactive product cards, and quick Add-to-Bag actions.
+- Rate-limiting test suite (`tests/lib/rate-limit.test.mjs`), assistant search & API route test suites (`tests/lib/assistant-search.test.mjs`, `tests/api/assistant-route.test.mjs`), and Stripe route edge-case tests (`tests/api/stripe-routes.test.mjs`).
+
+### Changed
+- Replaced the Razorpay integration and catalog with Stripe Checkout, a new 8-product catalog (`src/lib/catalog.js`) with real studio product photography, and a minimal monochrome storefront UI.
+- Removed the separate `/products` page so `/` displays the product grid directly, and condensed `README.md`.
+
+### Removed
+- Removed the `razorpay` SDK, `/api/razorpay/*` routes, and Razorpay utilities/tests.
+
 ## [1.0.0] - 2026-12-07
 
 ### Added
-- Next.js App Router storefront with homepage (`/`), catalog filtering/sorting/search/pagination (`/products`), product detail pages (`/products/[handle]`), wishlist (`/wishlist`), checkout (`/checkout`), and order confirmation (`/order-success`).
-- Server-verified Razorpay checkout flow (`/api/razorpay/create-order`, `/api/razorpay/verify-payment`), webhook reconciliation (`/api/razorpay/webhook`), and signed-cookie receipt lookup (`/api/razorpay/order-status`).
-- Durable payment locking and verified order persistence in `src/lib/order-store.js` (supporting Upstash/Vercel Redis REST with atomic local JSON file fallback).
-- Authoritative server-side cart/shipping calculation and shared customer payload validation (`src/lib/pricing.js`, `src/lib/validation.js`).
-- Unit, API route, and SSR UI test suite (`npm test` covering 47 tests) and GitHub Actions CI workflow (`.github/workflows/ci.yml`).
-
-### Changed
-- Standardized UI primitive `cn` imports on `@/lib/utils`, memoized `CartContext.Provider` value, and extracted shared API JSON body parsing (`parseJsonObjectBody`) and payment matching helpers.
-- Removed superseded in-memory lock helpers, unused `STORAGE_KEYS`, and unused catalog fields.
+- Initial Next.js App Router e-commerce storefront, durable order store (`src/lib/order-store.js`), authoritative cart pricing (`src/lib/pricing.js`), and CI workflow (`.github/workflows/ci.yml`).
