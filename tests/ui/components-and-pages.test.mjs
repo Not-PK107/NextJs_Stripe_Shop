@@ -294,3 +294,20 @@ test("ProductGallery, WishlistButton, and ProductSortSelect handle empty, single
   assert.match(sortHtml, /Sort by/);
   assert.match(sortHtml, /aria-label="Sort products"/);
 });
+
+test("HomePage handles search query filtering and empty search results", async () => {
+  const filteredElement = await HomePage({
+    searchParams: Promise.resolve({ q: "lamp" }),
+  });
+  const filteredHtml = renderWithCart(filteredElement);
+  assert.match(filteredHtml, /Results for/);
+  assert.match(filteredHtml, /Arc LED Task Lamp/);
+  assert.match(filteredHtml, /Clear Search/);
+
+  const emptyElement = await HomePage({
+    searchParams: Promise.resolve({ q: "zzz_nonexistent_product_zzz" }),
+  });
+  const emptyHtml = renderWithCart(emptyElement);
+  assert.match(emptyHtml, /No products found/);
+  assert.match(emptyHtml, /Show All Products/);
+});

@@ -371,3 +371,313 @@ test("GET /api/stripe/session-status verifies payment status with Stripe and nev
     }
   );
 });
+
+test("POST /api/stripe/create-checkout-session rejects out-of-stock variants, oversized payloads, and sanitizes Stripe auth errors", async () => {
+  await withRouteTestEnv(
+    () => ({
+      checkout: {
+        sessions: {
+          create: async () => {
+            const err = new Error("Invalid API Key provided: sk_test_secret");
+            err.type = "StripeAuthenticationError";
+            throw err;
+          },
+        },
+      },
+    }),
+    async () => {
+      // Out-of-stock variant
+      const soldOutRes = await createCheckoutSessionPOST(
+        new Request("http://localhost:3000/api/stripe/create-checkout-session", {
+          method: "POST",
+          body: JSON.stringify({
+            customer: VALID_CUSTOMER,
+            items: [{ variantId: "var_throw_oversized", quantity: 1 }],
+          }),
+        })
+      );
+      assert.equal(soldOutRes.status, 400);
+      const soldOutBody = await soldOutRes.json();
+      assert.match(soldOutBody.error, /out of stock/i);
+
+      // Oversized payload (> 64KB)
+      const largeRes = await createCheckoutSessionPOST(
+        new Request("http://localhost:3000/api/stripe/create-checkout-session", {
+          method: "POST",
+          body: JSON.stringify({
+            customer: VALID_CUSTOMER,
+            items: VALID_ITEMS,
+            padding: "a".repeat(70 * 1024),
+          }),
+        })
+      );
+      assert.equal(largeRes.status, 413);
+
+      // StripeAuthenticationError returns sanitized 401 without leaking key
+      const authErrRes = await createCheckoutSessionPOST(
+        new Request("http://localhost:3000/api/stripe/create-checkout-session", {
+          method: "POST",
+          body: JSON.stringify({
+            customer: VALID_CUSTOMER,
+            items: VALID_ITEMS,
+          }),
+        })
+      );
+      assert.equal(authErrRes.status, 401);
+      const authErrBody = await authErrRes.json();
+      assert.doesNotMatch(authErrBody.error, /sk_test/);
+    }
+  );
+});
+
+test("POST /api/stripe/webhook handles unpaid completed sessions, async_payment_succeeded, expired, amount mismatch, and unknown events", async () => {
+  const realStripe = new Stripe("sk_test_mock_secret_123");
+
+  await withRouteTestEnv(
+    () => ({
+      webhooks: {
+        constructEvent: (rawBody, signature, secret) =>
+          realStripe.webhooks.constructEvent(rawBody, signature, secret),
+      },
+    }),
+    async () => {
+      const sign = (payloadObj) => {
+        const raw = JSON.stringify(payloadObj);
+        return {
+          raw,
+          sig: realStripe.webhooks.generateTestHeaderString({
+            payload: raw,
+            secret: "whsec_test_mock_secret_123",
+          }),
+        };
+      };
+
+      // 1. checkout.session.completed with payment_status: "unpaid" (async pending) must NOT mark paid
+      await savePendingOrder({
+        stripeSessionId: "cs_test_async_pending",
+        amountInPaise: 549900,
+        currencyCode: "INR",
+        totalQuantity: 1,
+        subtotalAmount: 5499,
+        shippingAmount: 0,
+        totalAmount: 5499,
+        items: [{ variantId: "var_riser_standard", quantity: 1 }],
+        customer: VALID_CUSTOMER,
+      });
+
+      const pendingEvt = sign({
+        id: "evt_async_pending",
+        type: "checkout.session.completed",
+        data: {
+          object: {
+            id: "cs_test_async_pending",
+            payment_status: "unpaid",
+            status: "complete",
+            amount_total: 549900,
+            currency: "inr",
+          },
+        },
+      });
+      const pendingRes = await webhookPOST(
+        new Request("http://localhost:3000/api/stripe/webhook", {
+          method: "POST",
+          headers: { "stripe-signature": pendingEvt.sig },
+          body: pendingEvt.raw,
+        })
+      );
+      assert.equal(pendingRes.status, 200);
+      const pendingBody = await pendingRes.json();
+      assert.equal(pendingBody.awaitingAsyncPayment, true);
+      assert.equal(await getVerifiedOrder("cs_test_async_pending"), null);
+
+      // 2. checkout.session.async_payment_succeeded reconciles the pending order
+      const asyncSuccessEvt = sign({
+        id: "evt_async_success",
+        type: "checkout.session.async_payment_succeeded",
+        data: {
+          object: {
+            id: "cs_test_async_pending",
+            payment_status: "paid",
+            status: "complete",
+            amount_total: 549900,
+            currency: "inr",
+            payment_intent: "pi_async_123",
+            payment_method_types: ["sepa_debit"],
+          },
+        },
+      });
+      const asyncSuccessRes = await webhookPOST(
+        new Request("http://localhost:3000/api/stripe/webhook", {
+          method: "POST",
+          headers: { "stripe-signature": asyncSuccessEvt.sig },
+          body: asyncSuccessEvt.raw,
+        })
+      );
+      assert.equal(asyncSuccessRes.status, 200);
+      const asyncVerified = await getVerifiedOrder("cs_test_async_pending");
+      assert.equal(asyncVerified?.status, "paid");
+      assert.equal(asyncVerified?.paymentMethod, "sepa_debit");
+
+      // 3. checkout.session.expired marks pending order expired and NOT paid
+      await savePendingOrder({
+        stripeSessionId: "cs_test_expired_wh",
+        amountInPaise: 549900,
+        currencyCode: "INR",
+      });
+      const expiredEvt = sign({
+        id: "evt_expired_1",
+        type: "checkout.session.expired",
+        data: { object: { id: "cs_test_expired_wh" } },
+      });
+      const expiredRes = await webhookPOST(
+        new Request("http://localhost:3000/api/stripe/webhook", {
+          method: "POST",
+          headers: { "stripe-signature": expiredEvt.sig },
+          body: expiredEvt.raw,
+        })
+      );
+      assert.equal(expiredRes.status, 200);
+      assert.equal(await getVerifiedOrder("cs_test_expired_wh"), null);
+      assert.equal(
+        (await getPendingOrder("cs_test_expired_wh"))?.paymentStatus,
+        "expired"
+      );
+
+      // 4. Amount mismatch between webhook session and pending order -> 400
+      await savePendingOrder({
+        stripeSessionId: "cs_test_mismatch",
+        amountInPaise: 549900,
+        currencyCode: "INR",
+        totalQuantity: 1,
+        subtotalAmount: 5499,
+        shippingAmount: 0,
+        totalAmount: 5499,
+        items: [{ variantId: "var_riser_standard", quantity: 1 }],
+        customer: VALID_CUSTOMER,
+      });
+      const mismatchEvt = sign({
+        id: "evt_mismatch_1",
+        type: "checkout.session.completed",
+        data: {
+          object: {
+            id: "cs_test_mismatch",
+            payment_status: "paid",
+            status: "complete",
+            amount_total: 100, // mismatched
+            currency: "inr",
+            payment_intent: "pi_mismatch_1",
+          },
+        },
+      });
+      const mismatchRes = await webhookPOST(
+        new Request("http://localhost:3000/api/stripe/webhook", {
+          method: "POST",
+          headers: { "stripe-signature": mismatchEvt.sig },
+          body: mismatchEvt.raw,
+        })
+      );
+      assert.equal(mismatchRes.status, 400);
+      assert.equal(await getVerifiedOrder("cs_test_mismatch"), null);
+
+      // 5. Unrelated Stripe event type is acknowledged and ignored
+      const ignoredEvt = sign({
+        id: "evt_ignored_1",
+        type: "customer.created",
+        data: { object: { id: "cus_123" } },
+      });
+      const ignoredRes = await webhookPOST(
+        new Request("http://localhost:3000/api/stripe/webhook", {
+          method: "POST",
+          headers: { "stripe-signature": ignoredEvt.sig },
+          body: ignoredEvt.raw,
+        })
+      );
+      assert.equal(ignoredRes.status, 200);
+      assert.equal((await ignoredRes.json()).ignored, true);
+    }
+  );
+});
+
+test("GET /api/stripe/session-status handles missing session_id, failed payment_intent, missing pending order, and amount mismatch", async () => {
+  await withRouteTestEnv(
+    () => ({
+      checkout: {
+        sessions: {
+          retrieve: async (sessionId) => {
+            if (sessionId === "cs_test_pi_failed") {
+              return {
+                id: "cs_test_pi_failed",
+                payment_status: "unpaid",
+                status: "open",
+                payment_intent: {
+                  id: "pi_failed_1",
+                  last_payment_error: { message: "Your card was declined." },
+                },
+              };
+            }
+            if (sessionId === "cs_test_no_pending") {
+              return {
+                id: "cs_test_no_pending",
+                payment_status: "paid",
+                status: "complete",
+                amount_total: 549900,
+                currency: "inr",
+                payment_intent: "pi_no_pending",
+              };
+            }
+            return {
+              id: "cs_test_amt_mismatch",
+              payment_status: "paid",
+              status: "complete",
+              amount_total: 100,
+              currency: "inr",
+              payment_intent: "pi_mismatch",
+            };
+          },
+        },
+      },
+    }),
+    async () => {
+      const missingParam = await sessionStatusGET(
+        new Request("http://localhost:3000/api/stripe/session-status")
+      );
+      assert.equal(missingParam.status, 400);
+
+      const failedRes = await sessionStatusGET(
+        new Request(
+          "http://localhost:3000/api/stripe/session-status?session_id=cs_test_pi_failed"
+        )
+      );
+      assert.equal(failedRes.status, 200);
+      const failedBody = await failedRes.json();
+      assert.equal(failedBody.status, "failed");
+      assert.match(failedBody.reason, /declined/i);
+
+      const noPendingRes = await sessionStatusGET(
+        new Request(
+          "http://localhost:3000/api/stripe/session-status?session_id=cs_test_no_pending"
+        )
+      );
+      assert.equal(noPendingRes.status, 404);
+
+      await savePendingOrder({
+        stripeSessionId: "cs_test_amt_mismatch",
+        amountInPaise: 549900,
+        currencyCode: "INR",
+        totalQuantity: 1,
+        subtotalAmount: 5499,
+        shippingAmount: 0,
+        totalAmount: 5499,
+        items: [{ variantId: "var_riser_standard", quantity: 1 }],
+        customer: VALID_CUSTOMER,
+      });
+
+      const mismatchRes = await sessionStatusGET(
+        new Request(
+          "http://localhost:3000/api/stripe/session-status?session_id=cs_test_amt_mismatch"
+        )
+      );
+      assert.equal(mismatchRes.status, 400);
+    }
+  );
+});
