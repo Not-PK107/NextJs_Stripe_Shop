@@ -1,8 +1,8 @@
-# Kanso — Stripe E-Commerce Storefront
+# Store — Stripe E-Commerce Storefront
 
 **A modern Next.js e-commerce storefront with server-verified Stripe Checkout Sessions, signed webhook reconciliation, and shadcn/ui.**
 
-Kanso is a full-stack e-commerce application built with the Next.js App Router, React 19, Tailwind CSS v4, Base UI / shadcn/ui, and the official `stripe` Node.js SDK. It pairs a refreshed, responsive storefront UI with authoritative server-side cart pricing, Stripe Checkout Sessions, and idempotent webhook verification.
+Store is a full-stack e-commerce application built with the Next.js App Router, React 19, Tailwind CSS v4, Base UI / shadcn/ui, and the official `stripe` Node.js SDK. It pairs a refreshed, responsive storefront UI with authoritative server-side cart pricing, Stripe Checkout Sessions, and idempotent webhook verification.
 
 ---
 

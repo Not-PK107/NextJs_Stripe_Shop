@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Package } from "lucide-react";
 import {
   DEFAULT_PRODUCTS,
-  SHOP_INFO,
   filterAndSortProducts,
 } from "@/lib/catalog";
 import { buttonVariants } from "@/components/ui/button";
@@ -25,25 +24,17 @@ export default async function HomePage({ searchParams }) {
   });
 
   return (
-    <div className="storefront-container storefront-section">
-      <div className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-6 sm:flex-row sm:items-end">
-        <div className="space-y-1.5">
-          <h1 className="storefront-heading text-2xl font-semibold sm:text-3xl">
-            {SHOP_INFO.name}
-          </h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            {query.trim()
-              ? `Showing results for "${query.trim()}"`
-              : SHOP_INFO.description}
-          </p>
-        </div>
+    <div className="storefront-container py-8 sm:py-10">
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <h1 className="storefront-heading text-xl font-semibold sm:text-2xl">
+          {query.trim() ? `Results for "${query.trim()}"` : "Products"}
+        </h1>
         {query.trim() && (
           <Link
             href="/"
             className={buttonVariants({
               variant: "outline",
               size: "sm",
-              className: "self-start sm:self-auto",
             })}
           >
             Clear Search

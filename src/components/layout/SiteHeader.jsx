@@ -31,7 +31,7 @@ import {
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 
-export function SiteHeader({ shopName = "Kanso" }) {
+export function SiteHeader({ shopName = "Store" }) {
   const pathname = usePathname();
   const router = useRouter();
   const { openCart } = useCartActions();

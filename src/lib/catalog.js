@@ -1,7 +1,7 @@
 export const STORE_CURRENCY = "INR";
 
 export const SHOP_INFO = {
-  name: "Kanso",
+  name: "Store",
   description:
     "Architectural lighting, desk hardware, travel goods, and stoneware objects — with Stripe Checkout.",
 };

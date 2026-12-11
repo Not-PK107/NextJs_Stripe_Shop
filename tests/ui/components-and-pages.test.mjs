@@ -45,7 +45,7 @@ function renderWithCart(element) {
 test("HomePage, Loading, NotFound, and GlobalError render expected content", async () => {
   const homeElement = await HomePage({ searchParams: Promise.resolve({}) });
   const homeHtml = renderWithCart(homeElement);
-  assert.match(homeHtml, /Kanso/);
+  assert.match(homeHtml, /Products/);
   assert.match(homeHtml, /Arc LED Task Lamp/);
 
   const loadingHtml = renderToStaticMarkup(React.createElement(Loading));
