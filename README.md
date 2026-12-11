@@ -1,4 +1,4 @@
-# Store — Stripe & Groq AI E-Commerce Storefront
+# Store — Stripe E-Commerce Storefront
 
 A minimal Next.js (App Router) e-commerce storefront with server-side Stripe Checkout Sessions, signed webhook reconciliation, a Groq-powered AI Shopping Assistant, and shadcn/ui.
 
