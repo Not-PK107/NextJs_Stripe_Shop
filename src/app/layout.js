@@ -3,6 +3,7 @@ import "./globals.css";
 import { SHOP_INFO } from "@/lib/catalog";
 import { CartProvider } from "@/components/cart/CartProvider";
 import { CartDrawer } from "@/components/cart/CartDrawer";
+import { ShoppingAssistant } from "@/components/assistant/ShoppingAssistant";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { THEME_STORAGE_KEY } from "@/lib/storage";
@@ -47,6 +48,7 @@ export default function RootLayout({ children }) {
             shopDescription={SHOP_INFO.description}
           />
           <CartDrawer />
+          <ShoppingAssistant />
         </CartProvider>
       </body>
     </html>

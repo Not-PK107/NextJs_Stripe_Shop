@@ -28,6 +28,7 @@ import { ProductDetailsClient } from "../../src/components/product/ProductDetail
 import { ProductGallery } from "../../src/components/product/ProductGallery.jsx";
 import { ProductSortSelect } from "../../src/components/product/ProductSortSelect.jsx";
 import { WishlistButton } from "../../src/components/product/WishlistButton.jsx";
+import { ShoppingAssistant } from "../../src/components/assistant/ShoppingAssistant.jsx";
 import {
   Pagination,
   PaginationContent,
@@ -310,4 +311,12 @@ test("HomePage handles search query filtering and empty search results", async (
   const emptyHtml = renderWithCart(emptyElement);
   assert.match(emptyHtml, /No products found/);
   assert.match(emptyHtml, /Show All Products/);
+});
+
+test("ShoppingAssistant renders floating trigger button cleanly on SSR", () => {
+  const assistantHtml = renderWithCart(
+    React.createElement(ShoppingAssistant)
+  );
+  assert.match(assistantHtml, /aria-label="Open shopping assistant"/);
+  assert.match(assistantHtml, /Assistant/);
 });
